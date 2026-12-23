@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentFuse — AI Agent Cost &amp; Loop Guardrail</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #19202e;
+      --border: #252f42;
+      --text: #e6edf7;
+      --muted: #8b98b0;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 56px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+      padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .pill {
+      font-size: 12px; padding: 3px 9px; border-radius: 999px;
+      background: rgba(34,197,94,0.14); color: var(--green); border: 1px solid rgba(34,197,94,0.3);
+      font-weight: 600;
+    }
+    .meta { font-size: 13px; color: var(--muted); }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 26px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px 18px;
+    }
+    .card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .card .val { font-size: 26px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    h2 { font-size: 15px; font-weight: 600; margin: 26px 0 12px; color: var(--text); }
+    .table-wrap {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--surface-2); }
+    tr:last-child td { border-bottom: none; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+    }
+    .badge.active { background: rgba(34,197,94,0.14); color: var(--green); }
+    .badge.tripped_loop { background: rgba(245,158,11,0.16); color: var(--amber); }
+    .badge.tripped_budget, .badge.killed { background: rgba(239,68,68,0.16); color: var(--red); }
+    .badge.allowed { background: rgba(59,130,246,0.15); color: #60a5fa; }
+    .badge.blocked { background: rgba(239,68,68,0.16); color: var(--red); }
+    .bar-bg { width: 110px; height: 6px; background: #232c3d; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+    .bar-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+    .bar-fill.warn { background: var(--amber); }
+    .bar-fill.danger { background: var(--red); }
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+      margin-right: 6px;
+    }
+    .btn:hover { border-color: #475569; }
+    .btn.kill { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+    .btn.kill:hover { background: rgba(239,68,68,0.18); }
+    .btn.reset { border-color: rgba(34,197,94,0.45); color: #86efac; }
+    .btn.reset:hover { background: rgba(34,197,94,0.15); }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+    .reason { max-width: 340px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>AgentFuse</h1>
+        <span class="pill" id="live-pill">LIVE</span>
+      </div>
+      <div class="meta" id="config-meta">Loading guardrail configuration...</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">Total Spend (USD)</div>
+        <div class="val" id="kpi-spend">$0.0000</div>
+        <div class="sub" id="kpi-tokens">0 tokens</div>
+      </div>
+      <div class="card">
+        <div class="label">Requests Passed</div>
+        <div class="val" id="kpi-allowed">0</div>
+        <div class="sub" id="kpi-agents">0 tracked agents</div>
+      </div>
+      <div class="card">
+        <div class="label">Requests Blocked</div>
+        <div class="val" id="kpi-blocked" style="color: var(--amber);">0</div>
+        <div class="sub">Zero upstream cost on blocks</div>
+      </div>
+      <div class="card">
+        <div class="label">Tripped Breakers</div>
+        <div class="val" id="kpi-tripped" style="color: var(--red);">0</div>
+        <div class="sub" id="kpi-uptime">Uptime 0s</div>
+      </div>
+    </div>
+
+    <h2>Agents &amp; Circuit Breakers</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Agent ID</th>
+            <th>Status</th>
+            <th>Session Spend</th>
+            <th>Daily Spend</th>
+            <th>Passed / Blocked</th>
+            <th>Tokens (In / Out)</th>
+            <th>Controls</th>
+          </tr>
+        </thead>
+        <tbody id="agents-body">
+          <tr><td colspan="7" class="empty">No agent traffic yet. Point OPENAI_BASE_URL to this proxy.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Recent Guardrail Events</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Agent</th>
+            <th>Model</th>
+            <th>Outcome</th>
+            <th>Tokens</th>
+            <th>Cost</th>
+            <th>Latency</th>
+            <th>Detail</th>
+          </tr>
+        </thead>
+        <tbody id="events-body">
+          <tr><td colspan="8" class="empty">No events recorded yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+    function fmtUsd(v) {
+      const n = Number(v || 0);
+      return "$" + (n >= 1 ? n.toFixed(4) : n.toFixed(6));
+    }
+    async function act(agentId, action) {
+      const url = action === "kill"
+        ? "/api/agents/" + encodeURIComponent(agentId) + "/kill"
+        : "/api/agents/" + encodeURIComponent(agentId) + "/reset";
+      await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(action === "reset" ? { resetSpend: true } : {})
+      });
+      await refresh();
+    }
+    async function refresh() {
+      try {
+        const res = await fetch("/api/stats");
+        const data = await res.json();
+        const cfg = data.config;
+        document.getElementById("config-meta").textContent =
+          "Caps: $" + cfg.maxSessionUsd.toFixed(2) + "/session · $" + cfg.maxDailyUsd.toFixed(2) + "/day · Loop: " + cfg.loopThreshold + " calls / " + cfg.loopWindowSec + "s · Zero-secret logging";
+        document.getElementById("kpi-spend").textContent = fmtUsd(data.totals.spendUsd);
+        document.getElementById("kpi-tokens").textContent = (data.totals.inputTokens + data.totals.outputTokens).toLocaleString() + " total tokens";
+        document.getElementById("kpi-allowed").textContent = data.totals.requestsAllowed;
+        document.getElementById("kpi-agents").textContent = data.totals.activeAgents + " tracked agent(s)";
+        document.getElementById("kpi-blocked").textContent = data.totals.requestsBlocked;
+        document.getElementById("kpi-tripped").textContent = data.totals.trippedAgents;
+        document.getElementById("kpi-uptime").textContent = "Uptime " + data.uptimeSec + "s";
+
+        const ab = document.getElementById("agents-body");
+        if (!data.agents.length) {
+          ab.innerHTML = '<tr><td colspan="7" class="empty">No agent traffic yet. Point OPENAI_BASE_URL to this proxy.</td></tr>';
+        } else {
+          ab.innerHTML = data.agents.map(function (a) {
+            const pct = Math.min(100, cfg.maxSessionUsd > 0 ? (a.sessionSpendUsd / cfg.maxSessionUsd) * 100 : 0);
+            const cls = pct >= 95 ? "danger" : pct >= 70 ? "warn" : "";
+            return "<tr>" +
+              '<td class="mono">' + esc(a.agentId) + "</td>" +
+              '<td><span class="badge ' + esc(a.status) + '">' + esc(a.status.replace("_", " ")) + "</span></td>" +
+              '<td class="mono">' + fmtUsd(a.sessionSpendUsd) + " / $" + cfg.maxSessionUsd.toFixed(2) + '<div class="bar-bg"><div class="bar-fill ' + cls + '" style="width:' + pct + '%"></div></div></td>' +
+              '<td class="mono">' + fmtUsd(a.dailySpendUsd) + " / $" + cfg.maxDailyUsd.toFixed(2) + "</td>" +
+              '<td class="mono">' + a.requestsAllowed + " / " + a.requestsBlocked + "</td>" +
+              '<td class="mono">' + a.inputTokens.toLocaleString() + " / " + a.outputTokens.toLocaleString() + "</td>" +
+              "<td>" +
+                '<button class="btn kill" onclick="act('' + esc(a.agentId) + '','kill')">Kill</button>' +
+                '<button class="btn reset" onclick="act('' + esc(a.agentId) + '','reset')">Reset</button>' +
+              "</td>" +
+            "</tr>";
+          }).join("");
+        }
+
+        const eb = document.getElementById("events-body");
+        if (!data.recentEvents.length) {
+          eb.innerHTML = '<tr><td colspan="8" class="empty">No events recorded yet.</td></tr>';
+        } else {
+          eb.innerHTML = data.recentEvents.map(function (e) {
+            return "<tr>" +
+              '<td class="mono">' + esc(e.timestamp.slice(11, 19)) + "</td>" +
+              '<td class="mono">' + esc(e.agentId) + "</td>" +
+              '<td class="mono">' + esc(e.model) + "</td>" +
+              '<td><span class="badge ' + esc(e.outcome) + '">' + esc(e.code || e.outcome) + "</span></td>" +
+              '<td class="mono">' + (e.inputTokens + e.outputTokens).toLocaleString() + "</td>" +
+              '<td class="mono">' + fmtUsd(e.costUsd) + "</td>" +
+              '<td class="mono">' + e.latencyMs + "ms</td>" +
+              '<td class="reason" title="' + esc(e.reason || "") + '">' + esc(e.reason || e.path) + "</td>" +
+            "</tr>";
+          }).join("");
+        }
+      } catch (err) {
+        document.getElementById("live-pill").textContent = "OFFLINE";
+      }
+    }
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

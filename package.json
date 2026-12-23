@@ -1,0 +1,29 @@
+{
+  "name": "agentfuse",
+  "version": "0.1.0",
+  "description": "Drop-in HTTP circuit breaker and real-time cost guardrail for AI agents. Stop runaway loops and API bill shock in one line.",
+  "type": "module",
+  "bin": {
+    "agentfuse": "./src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test test/*.test.js",
+    "demo": "node examples/demo-runaway.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "ai-agents",
+    "llm-proxy",
+    "cost-control",
+    "circuit-breaker",
+    "openai",
+    "anthropic",
+    "guardrails",
+    "agentops"
+  ],
+  "author": "Franck Iranshubije (Az-hadi)",
+  "license": "MIT"
+}
